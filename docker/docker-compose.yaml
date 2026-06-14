@@ -1,0 +1,450 @@
+# ============================================
+# DatasetForge Docker Compose Configuration
+# ============================================
+#
+# Configurable Dataset Builder for Language Models
+#
+# Target: 10TB dataset for a large-scale corpus
+# Ratio: 70% Language / 30% Code
+# Validated: 22/22 datasets pass validation
+#
+# This compose file provides easy deployment of DatasetForge with:
+#   - External storage mounting (12TB HDD support)
+#   - Environment variable configuration
+#   - HuggingFace authentication
+#   - Logging and progress tracking
+#   - Resumable builds
+#   - Docker-specific config (config.docker.yaml)
+#
+# IMPORTANT - Configuration:
+#   This compose file uses config.docker.yaml which has Docker paths:
+#   - /output  (maps to ./output on Windows)
+#   - /cache   (maps to ./cache)
+#   
+#   For Windows local development, use config.example.yaml instead.
+#
+# Quick Start:
+#   1. Create .env file with your HuggingFace token:
+#      Set-Content -Path .env -Value "HF_TOKEN=hf_your_token_here"
+#
+#   2. Validate configuration (ALWAYS do this first):
+#      docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --validate-only
+#
+#   3. Start the build:
+#      docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#
+#   4. Monitor progress:
+#      docker compose logs -f
+#
+# ============================================
+
+services:
+  # ==========================================
+  # DatasetForge Dataset Builder
+  # ==========================================
+  datasetforge:
+    # Build from local Dockerfile
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    
+    # Or use pre-built image (uncomment to use)
+    # image: datasetforge:latest
+    
+    # Container name for easy reference
+    container_name: datasetforge
+    
+    # Restart policy
+    # - "no": Never restart (default for one-shot tasks)
+    # - "on-failure": Restart on non-zero exit
+    # - "unless-stopped": Restart unless explicitly stopped (recommended for production)
+    restart: "unless-stopped"
+    
+    # --------------------------------------------
+    # Environment Variables
+    # --------------------------------------------
+    environment:
+      # HuggingFace authentication token (REQUIRED)
+      # Required for gated datasets (starcoderdata)
+      # Set in .env file: HF_TOKEN=hf_xxx
+      # Or in shell: export HF_TOKEN=hf_xxx
+      - HF_TOKEN=${HF_TOKEN}
+      
+      # HuggingFace cache configuration
+      # Points to mounted /cache volume
+      - HF_HOME=/cache
+      - HF_DATASETS_CACHE=/cache/datasets
+      - TRANSFORMERS_CACHE=/cache/transformers
+      
+      # Suppress symlink warnings (not supported in all environments)
+      - HF_HUB_DISABLE_SYMLINKS_WARNING=1
+      
+      # DatasetForge configuration
+      # Uses Docker-specific config with container paths
+      - DATASETFORGE_CONFIG=/app/docker/config.docker.yaml
+      - DATASETFORGE_OUTPUT=/output
+      - DATASETFORGE_LOG_LEVEL=${DATASETFORGE_LOG_LEVEL:-INFO}
+      
+      # Processing configuration
+      # Adjust based on your system
+      - DATASETFORGE_NUM_WORKERS=${DATASETFORGE_NUM_WORKERS:-4}
+      
+      # Python configuration
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+    
+    # --------------------------------------------
+    # Volume Mounts
+    # --------------------------------------------
+    volumes:
+      # Output directory (read-write)
+      # This is where the 10TB dataset will be built
+      # 
+      # Default: ./output (same as local Windows build)
+      # Override with DATASETFORGE_OUTPUT_PATH in .env file
+      #
+      # Examples:
+      #   Windows: ./output (default)
+      #   Windows: ./output_docker (separate from local)
+      #   Linux:   /mnt/external-12tb:/output
+      #   macOS:   /Volumes/External-12TB:/output
+      #
+      - ${DATASETFORGE_OUTPUT_PATH:-./output}:/output
+      
+      # HuggingFace cache (read-write, optional but recommended)
+      # Stores dataset metadata only, not the actual data
+      # Improves restart performance
+      # Recommended: 50GB+
+      #
+      - ${DATASETFORGE_CACHE_PATH:-./cache}:/cache
+    
+    # --------------------------------------------
+    # Resource Limits
+    # --------------------------------------------
+    # Adjust based on your system capabilities
+    # DatasetForge is CPU and memory intensive, not GPU
+    #
+    deploy:
+      resources:
+        limits:
+          # Memory limit
+          # Recommended: 8GB minimum, 16GB+ for large datasets
+          memory: ${DATASETFORGE_MEMORY_LIMIT:-16G}
+        reservations:
+          # Reserved memory
+          memory: 4G
+    
+    # --------------------------------------------
+    # Networking
+    # --------------------------------------------
+    # DatasetForge needs internet access for HuggingFace
+    network_mode: bridge
+    
+    # --------------------------------------------
+    # Logging
+    # --------------------------------------------
+    logging:
+      driver: "json-file"
+      options:
+        # Maximum log file size
+        max-size: "100m"
+        # Number of log files to keep
+        max-file: "5"
+        # Include timestamps
+        tag: "datasetforge|{{.Name}}"
+    
+    # --------------------------------------------
+    # Health Check
+    # --------------------------------------------
+    healthcheck:
+      test: ["CMD", "datasetforge", "--version"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    
+    # --------------------------------------------
+    # Security
+    # --------------------------------------------
+    # Run as non-root user (defined in Dockerfile)
+    # Additional security options
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem (output and cache are mounted)
+    # Uncomment for enhanced security:
+    # read_only: true
+    
+    # --------------------------------------------
+    # Working Directory
+    # --------------------------------------------
+    working_dir: /app
+    
+    # --------------------------------------------
+    # Default Command
+    # --------------------------------------------
+    # NOTE: Due to how Docker Compose handles command override,
+    # you must specify the full command when running:
+    #
+    #   docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --validate-only
+    #   docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+    #
+    # The default command below runs the production build:
+    command: ["datasetforge", "--config", "/app/docker/config.docker.yaml"]
+
+# ============================================
+# Named Volumes (Alternative to bind mounts)
+# ============================================
+# Uncomment to use Docker-managed volumes instead of bind mounts
+# Note: For external HDD, bind mounts are typically preferred
+#
+# volumes:
+#   datasetforge-output:
+#     driver: local
+#     driver_opts:
+#       type: none
+#       device: /mnt/external-12tb/datasetforge-dataset
+#       o: bind
+#   datasetforge-cache:
+#     driver: local
+
+# ============================================
+# Networks
+# ============================================
+networks:
+  default:
+    name: datasetforge-network
+
+# ============================================
+# Quick Start (Windows)
+# ============================================
+#
+# 1. Navigate to docker folder:
+#    cd C:\Users\willi\OneDrive\Desktop\datasetforge\docker
+#
+# 2. Create .env file with your HuggingFace token:
+#    Set-Content -Path .env -Value "HF_TOKEN=hf_your_token_here"
+#
+# 3. Validate configuration (ALWAYS do this first):
+#    docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --validate-only
+#
+#    Expected output: "Validation PASSED: 22/22 datasets"
+#
+# 4. Start the production build:
+#    docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#
+# 5. Monitor progress:
+#    docker compose logs -f
+#    # Or check the log file:
+#    Get-Content ./output\datasetforge.log -Tail 50 -Wait
+#
+# ============================================
+# Usage Examples
+# ============================================
+#
+# 1. Validate configuration only (ALWAYS do this first):
+#    docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --validate-only
+#
+# 2. Start production build (detached):
+#    docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#
+# 3. View logs:
+#    docker compose logs -f
+#
+# 4. Stop build (can resume later):
+#    docker compose down
+#
+# 5. Resume interrupted build:
+#    docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#    # State file at ./output\.datasetforge_state.json enables resume
+#
+# 6. With different output path (override in .env):
+#    # Add to .env: DATASETFORGE_OUTPUT_PATH=./output_docker
+#    docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#
+# 7. With custom memory limit:
+#    # Add to .env: DATASETFORGE_MEMORY_LIMIT=32G
+#    docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#
+# 8. Debug mode (verbose logging):
+#    docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --debug --validate-only
+#
+# 9. Interactive shell for debugging:
+#    docker compose run --rm --entrypoint /bin/bash datasetforge
+#
+# 10. Rebuild after code changes:
+#     docker compose build --no-cache
+#
+# 11. Check container status:
+#     docker compose ps
+#
+# 12. Check resource usage:
+#     docker stats datasetforge
+#
+# 13. Show help:
+#     docker compose run --rm datasetforge datasetforge --help
+#
+# ============================================
+# Environment Variables Reference
+# ============================================
+#
+# Required:
+#   HF_TOKEN              - HuggingFace API token for gated datasets
+#                           Get token at: https://huggingface.co/settings/tokens
+#                           Accept license at: https://huggingface.co/datasets/bigcode/starcoderdata
+#
+# Optional (with defaults):
+#   DATASETFORGE_OUTPUT_PATH  - Host path for output (default: ./output)
+#   DATASETFORGE_CACHE_PATH   - Host path for cache (default: ./cache)
+#   DATASETFORGE_LOG_LEVEL    - Logging level: DEBUG, INFO, WARNING, ERROR (default: INFO)
+#   DATASETFORGE_NUM_WORKERS  - Parallel workers (default: 4)
+#   DATASETFORGE_MEMORY_LIMIT - Container memory limit (default: 16G)
+#
+# ============================================
+# .env File Example
+# ============================================
+#
+# Create a file named .env in the docker folder with:
+#
+#   HF_TOKEN=hf_your_actual_token_here
+#   DATASETFORGE_OUTPUT_PATH=./output
+#   DATASETFORGE_CACHE_PATH=./cache
+#   DATASETFORGE_MEMORY_LIMIT=16G
+#   DATASETFORGE_NUM_WORKERS=4
+#   DATASETFORGE_LOG_LEVEL=INFO
+#
+# ============================================
+# External Storage Setup (Linux)
+# ============================================
+#
+# For building the 10TB dataset on external storage:
+#
+# 1. Mount your external HDD:
+#    sudo mount /dev/sdb1 /mnt/external-12tb
+#
+# 2. Create output directory:
+#    sudo mkdir -p /mnt/external-12tb/datasetforge-dataset
+#    sudo chown $USER:$USER /mnt/external-12tb/datasetforge-dataset
+#
+# 3. Create .env file:
+#    echo "HF_TOKEN=hf_your_token_here" > .env
+#    echo "DATASETFORGE_OUTPUT_PATH=/mnt/external-12tb/datasetforge-dataset" >> .env
+#
+# 4. Validate:
+#    docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --validate-only
+#
+# 5. Run DatasetForge:
+#    docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#
+# 6. Monitor progress:
+#    docker compose logs -f
+#    # Or: tail -f /mnt/external-12tb/datasetforge-dataset/datasetforge.log
+#
+# ============================================
+# Dataset Configuration
+# ============================================
+#
+# This compose file uses config.docker.yaml which includes:
+#
+# Language Datasets (7TB - 70%):
+#   - HuggingFaceFW/fineweb-edu: 2,000 GB
+#   - HuggingFaceFW/fineweb: 4,825 GB
+#   - wikimedia/wikipedia (en/de/fr): 33 GB
+#   - Skylion007/openwebtext: 35 GB
+#   - HuggingFaceH4/stack-exchange-preferences: 50 GB
+#   - ccdv/arxiv-summarization: 7 GB
+#   - open-web-math/open-web-math: 50 GB
+#
+# Code Datasets (3TB - 30%):
+#   - bigcode/starcoderdata with data_dir:
+#     python (750 GB), javascript (400 GB), typescript (200 GB),
+#     java (360 GB), c (180 GB), cpp (180 GB), go (240 GB),
+#     rust (240 GB), c-sharp (150 GB), php (90 GB), ruby (90 GB),
+#     shell (60 GB), sql (60 GB)
+#
+# Total: 10,000 GB (10 TB)
+# All 22 datasets validated and use Parquet format.
+#
+# ============================================
+# Troubleshooting
+# ============================================
+#
+# "HF_TOKEN variable is not set" warning:
+#   Create .env file with your token:
+#   Set-Content -Path .env -Value "HF_TOKEN=hf_your_token_here"
+#
+# "Illegal header value b'Bearer '" error:
+#   The HF_TOKEN is empty or not set correctly.
+#   Check your .env file contains a valid token.
+#
+# "Validation FAILED" or "Dataset scripts are no longer supported":
+#   The config.docker.yaml uses only Parquet-based datasets.
+#   If you see this error, ensure you're using the correct config.
+#   See docs/COMPATIBILITY.md for details.
+#
+# Permission denied on output directory:
+#   Windows: Ensure ./output exists and is writable
+#   Linux: sudo chown -R 1000:1000 /mnt/external-12tb/datasetforge-dataset
+#
+# Container keeps restarting:
+#   docker compose logs datasetforge
+#   docker compose run --rm datasetforge datasetforge --config /app/docker/config.docker.yaml --validate-only
+#
+# Out of memory:
+#   Add to .env: DATASETFORGE_MEMORY_LIMIT=32G
+#   Or reduce: DATASETFORGE_NUM_WORKERS=2
+#
+# Slow downloads:
+#   Check network connectivity
+#   Increase workers: DATASETFORGE_NUM_WORKERS=8
+#
+# HuggingFace authentication errors:
+#   1. Verify HF_TOKEN is set: Get-Content .env
+#   2. Accept starcoderdata license at: https://huggingface.co/datasets/bigcode/starcoderdata
+#
+# Build seems stuck:
+#   docker compose logs --tail 100
+#   # Check log file:
+#   Get-Content ./output\datasetforge.log -Tail 50
+#
+# Resume after interruption:
+#   docker compose run -d datasetforge datasetforge --config /app/docker/config.docker.yaml
+#   # State file at ./output\.datasetforge_state.json enables automatic resume
+#
+# See docker/README.md and docs/TROUBLESHOOTING.md for more.
+#
+# ============================================
+# Estimated Build Time
+# ============================================
+#
+# Network Speed | Duration
+# --------------|----------
+# 50-100 MB/s   | 1-2 days
+# 10-30 MB/s    | 4-12 days
+# 3-5 MB/s      | 23-39 days
+#
+# ============================================
+# Output Structure
+# ============================================
+#
+# After successful build:
+#
+# ./output\
+# ├── manifest.json
+# ├── checksums.sha256
+# ├── datasetforge.log
+# ├── .datasetforge_state.json
+# ├── language/
+# │   ├── HuggingFaceFW_fineweb-edu/
+# │   │   ├── shard-00000.jsonl.gz
+# │   │   └── ...
+# │   └── ...
+# └── code/
+#     ├── bigcode_starcoderdata_python/
+#     │   ├── shard-00000.jsonl.gz
+#     │   └── ...
+#     └── ...
+#
+# See docs/USAGE.md for how to load and use the data.
+#
+# ============================================

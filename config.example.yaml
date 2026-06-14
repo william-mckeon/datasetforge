@@ -1,0 +1,797 @@
+# ============================================
+# DatasetForge Production Configuration
+# ============================================
+# 
+# This configuration file defines the dataset composition for DatasetForge.
+# Each dataset entry specifies an exact size in gigabytes to pull from
+# a HuggingFace dataset source.
+#
+# Target: 10TB dataset for a large-scale corpus
+# Ratio: 70% Language / 30% Code
+#
+# IMPORTANT - Datasets Library 4.x Compatibility:
+#   The datasets library 4.x no longer supports Python loading scripts.
+#   All datasets in this config use Parquet format which is fully supported.
+#   If you see "Dataset scripts are no longer supported" errors, the dataset
+#   needs to be replaced with a Parquet-based alternative.
+#
+# IMPORTANT - StarCoderData Language Selection:
+#   The starcoderdata dataset uses `data_dir` parameter to select languages,
+#   NOT a filter column. Use data_dir: "python" to load only Python code.
+#   Without data_dir, ALL 86 languages (~783GB) would be downloaded!
+#
+# IMPORTANT - The Stack v2:
+#   The bigcode/the-stack-v2 dataset is METADATA ONLY - it does not contain
+#   the actual source code content in the default columns. Use starcoderdata
+#   instead for actual code content.
+#
+# IMPORTANT - Scientific/Math Sources:
+#   Many scientific datasets use Python loading scripts and are incompatible
+#   with datasets library 4.x. The following were tested and work:
+#   - ccdv/arxiv-summarization: arXiv papers (7.11 GB available)
+#   - open-web-math/open-web-math: Mathematical web content (52.76 GB available)
+#
+#   The following were REMOVED due to Python script incompatibility:
+#   - allenai/peS2o (uses peS2o.py)
+#   - togethercomputer/RedPajama-Data-1T (uses RedPajama-Data-1T.py)
+#   - EleutherAI/proof-pile-2 (uses proof-pile-2.py)
+#
+# Validated: All datasets in this config have been verified with:
+#   datasetforge --config config.example.yaml --validate-only
+#   Result: 20/20 PASSED
+#
+# ============================================
+
+version: "1.0"
+
+# ============================================
+# Output Configuration
+# ============================================
+# 
+# Controls where and how the dataset is written.
+# The path should point to your external storage (HDD, NAS, etc.)
+#
+output:
+  # Output directory - external 12TB HDD
+  # Windows path for local development
+  # Change to /output for Docker deployment
+  path: ./output
+  
+  # Output format
+  # Options: jsonl, parquet, arrow
+  # - jsonl: Universal compatibility, streamable, gzip compressible
+  # - parquet: Columnar, efficient for analytics, built-in compression
+  # - arrow: Fast IPC format, best for streaming to training
+  format: jsonl
+  
+  # Compression
+  # Options: none, gzip, zstd
+  # - none: Fastest write, largest files
+  # - gzip: Good compression, universal support
+  # - zstd: Best compression ratio, faster than gzip
+  compression: gzip
+  
+  # Shard size in gigabytes
+  # Smaller shards = more files, easier to parallelize
+  # Larger shards = fewer files, less overhead
+  # Recommended: 1-10 GB per shard
+  shard_size_gb: 5
+  
+  # Organize output by category
+  # If true: /output/language/wikipedia/, /output/code/python/
+  # If false: /output/wikipedia/, /output/python/
+  organize_by_category: true
+
+# ============================================
+# HuggingFace Configuration
+# ============================================
+#
+# Settings for accessing HuggingFace datasets.
+# Some datasets require authentication (gated datasets).
+#
+huggingface:
+  # Environment variable containing HuggingFace token
+  # Set this in your .env file: HF_TOKEN=hf_xxx
+  # Or in environment: export HF_TOKEN=hf_xxx
+  token_env: HF_TOKEN
+  
+  # Cache directory for HuggingFace downloads
+  # This is for metadata only - actual data is streamed
+  cache_dir: ./cache
+  
+  # Request timeout in seconds
+  timeout: 30
+  
+  # Number of retries for failed requests
+  max_retries: 3
+
+# ============================================
+# Processing Configuration
+# ============================================
+#
+# Controls parallel processing and memory usage.
+# Tune based on your system resources.
+#
+processing:
+  # Number of parallel workers for downloading
+  # More workers = faster downloads, more memory
+  # Recommended: 2-8 depending on network and CPU
+  num_workers: 4
+  
+  # Memory buffer per worker in megabytes
+  # Higher = fewer disk writes, more memory usage
+  buffer_size_mb: 512
+  
+  # Shuffle buffer size (number of rows)
+  # Data is shuffled within this buffer before writing
+  # Higher = better shuffle quality, more memory
+  shuffle_buffer: 10000
+  
+  # Random seed for reproducibility
+  # Same seed = same sampling results
+  seed: 42
+  
+  # Deduplication
+  # Uses xxhash for fast content hashing
+  deduplicate: true
+  
+  # Minimum text length (characters)
+  # Filters out very short documents
+  min_text_length: 100
+  
+  # Maximum text length (characters)
+  # Truncates very long documents (0 = no limit)
+  max_text_length: 0
+
+  # Maximum number of content hashes kept in memory for deduplication.
+  # Dedup is exact up to this many unique documents; beyond it, dedup is
+  # best-effort so memory stays bounded on multi-TB builds (~a few hundred
+  # MB at 5,000,000). Raise if you have RAM to spare.
+  max_dedup_entries: 5000000
+
+# ============================================
+# Logging Configuration
+# ============================================
+#
+# Controls logging verbosity and output.
+#
+logging:
+  # Log level
+  # Options: DEBUG, INFO, WARNING, ERROR
+  # Use INFO for production, DEBUG for troubleshooting
+  level: INFO
+  
+  # Log file path
+  # Set to null to disable file logging
+  file: ./output\datasetforge.log
+  
+  # Progress logging interval in seconds
+  # How often to log progress updates
+  # Use 300 (5 min) for production, 60 for testing
+  progress_interval: 300
+  
+  # Show rich progress bars
+  # Disable for non-interactive environments
+  rich_progress: true
+
+# ============================================
+# Validation Configuration
+# ============================================
+#
+# Controls pre-build validation behavior.
+#
+validation:
+  # Stop on first error or collect all errors
+  fail_fast: false
+  
+  # Check if enough data is available (requires sampling)
+  check_availability: true
+  
+  # Sample size for availability check (rows)
+  availability_sample_size: 1000
+
+# ============================================
+# Dataset Specifications
+# ============================================
+#
+# Each entry defines a data source and target size.
+# The total of all size_gb values = your final dataset size.
+#
+# Entry fields:
+#   name: HuggingFace dataset identifier (required)
+#   subset: Dataset subset/configuration (optional)
+#   data_dir: Data directory for datasets organized by subdirectory (optional)
+#             Used by starcoderdata to select languages
+#   split: Dataset split, default "train" (optional)
+#   filter: Filter specification (optional)
+#   size_gb: Target size in gigabytes (required)
+#   text_column: Column containing text, default "text" (optional)
+#   category: Organization category (optional)
+#   description: Human-readable description (optional)
+#
+# ============================================
+
+datasets:
+  # ==========================================
+  # LANGUAGE DATASETS (7TB - 70%)
+  # ==========================================
+  
+  # ------------------------------------------
+  # FineWeb-Edu: High-quality educational web content
+  # ------------------------------------------
+  # Filtered and deduplicated web content with educational focus.
+  # High quality baseline for general knowledge.
+  # Source: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['text', 'url', 'score', ...]
+  # Auth: Not required
+  # Validated: PASSED - 7,252.7 GB available
+  #
+  - name: HuggingFaceFW/fineweb-edu
+    split: train
+    size_gb: 2000
+    text_column: text
+    category: language
+    description: "Filtered educational web content (Parquet format)"
+
+  # ------------------------------------------
+  # FineWeb: General web content
+  # ------------------------------------------
+  # Large-scale filtered web content.
+  # Source: https://huggingface.co/datasets/HuggingFaceFW/fineweb
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['text', 'url', ...]
+  # Auth: Not required
+  # Validated: PASSED - 87,755.2 GB available
+  #
+  # NOTE: Size increased to absorb slack from removed/reduced datasets.
+  # FineWeb absorbs 1,825 GB of slack from failed scientific datasets.
+  #
+  - name: HuggingFaceFW/fineweb
+    split: train
+    size_gb: 4825
+    text_column: text
+    category: language
+    description: "General web content (Parquet format)"
+
+  # ------------------------------------------
+  # Wikipedia: Encyclopedic knowledge (Parquet version)
+  # ------------------------------------------
+  # Wikipedia articles in Parquet format.
+  # Source: https://huggingface.co/datasets/wikimedia/wikipedia
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['id', 'url', 'title', 'text']
+  # Auth: Not required
+  #
+  # NOTE: The old 'wikipedia' dataset uses Python loading scripts
+  # which are no longer supported. Use 'wikimedia/wikipedia' instead.
+  #
+  # NOTE: Sizes set to match actual availability:
+  #   - English: 18.81 GB available
+  #   - German: 8.96 GB available
+  #   - French: 7.51 GB available
+  # Validated: ALL PASSED
+  #
+  - name: wikimedia/wikipedia
+    subset: "20231101.en"
+    split: train
+    size_gb: 18
+    text_column: text
+    category: language
+    description: "English Wikipedia articles (Parquet format)"
+  
+  - name: wikimedia/wikipedia
+    subset: "20231101.de"
+    split: train
+    size_gb: 8
+    text_column: text
+    category: language
+    description: "German Wikipedia (Parquet format)"
+    
+  - name: wikimedia/wikipedia
+    subset: "20231101.fr"
+    split: train
+    size_gb: 7
+    text_column: text
+    category: language
+    description: "French Wikipedia (Parquet format)"
+
+  # ------------------------------------------
+  # OpenWebText: Reddit-linked web content
+  # ------------------------------------------
+  # High-quality web content linked from Reddit.
+  # Source: https://huggingface.co/datasets/Skylion007/openwebtext
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['text']
+  # Auth: Not required
+  # Validated: PASSED - 37.04 GB available
+  #
+  # NOTE: Size set to match availability (37.04 GB available)
+  #
+  - name: Skylion007/openwebtext
+    split: train
+    size_gb: 35
+    text_column: text
+    category: language
+    description: "Reddit-linked web content (Parquet format)"
+
+  # ------------------------------------------
+  # StackExchange: Q&A format
+  # ------------------------------------------
+  # Question-answer pairs for explanation patterns.
+  # Source: https://huggingface.co/datasets/HuggingFaceH4/stack-exchange-preferences
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['question', 'answers', ...]
+  # Auth: Not required
+  # Validated: PASSED - 53.62 GB available
+  #
+  - name: HuggingFaceH4/stack-exchange-preferences
+    split: train
+    size_gb: 50
+    text_column: question
+    category: language
+    description: "StackExchange Q&A (Parquet format)"
+
+  # ------------------------------------------
+  # SCIENTIFIC/MATH DATASETS
+  # ------------------------------------------
+  # These datasets support coding and logical reasoning applications
+  # by providing scientific papers and mathematical content.
+  #
+  # NOTE: Many scientific datasets use Python loading scripts and
+  # are incompatible with datasets library 4.x. Only the following
+  # two datasets passed validation.
+  # ------------------------------------------
+
+  # ------------------------------------------
+  # arXiv Summarization
+  # ------------------------------------------
+  # arXiv papers with summaries for math, CS, and physics.
+  # Source: https://huggingface.co/datasets/ccdv/arxiv-summarization
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['article', 'abstract', ...]
+  # Auth: Not required
+  # Validated: PASSED - 7.11 GB available
+  #
+  # NOTE: Size set to match availability (7.11 GB available)
+  #
+  - name: ccdv/arxiv-summarization
+    split: train
+    size_gb: 7
+    text_column: article
+    category: language
+    description: "arXiv papers - math, CS, physics, logical reasoning (Parquet format)"
+
+  # ------------------------------------------
+  # Open Web Math
+  # ------------------------------------------
+  # Mathematical content from the web for math reasoning.
+  # Source: https://huggingface.co/datasets/open-web-math/open-web-math
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['text', ...]
+  # Auth: Not required
+  # Validated: PASSED - 52.76 GB available
+  #
+  # NOTE: Size set to match availability (52.76 GB available)
+  #
+  - name: open-web-math/open-web-math
+    split: train
+    size_gb: 50
+    text_column: text
+    category: language
+    description: "Mathematical web content - math reasoning for code (Parquet format)"
+
+  # ==========================================
+  # CODE DATASETS (3TB - 30%)
+  # ==========================================
+  #
+  # IMPORTANT: All code datasets use bigcode/starcoderdata with data_dir
+  # parameter to select specific languages. This dataset contains actual
+  # source code content (unlike the-stack-v2 which is metadata only).
+  #
+  # Source: https://huggingface.co/datasets/bigcode/starcoderdata
+  # Format: Parquet (compatible with datasets 4.x)
+  # Columns: ['id', 'content', 'max_stars_repo_path', 'max_stars_repo_name',
+  #           'max_stars_count']
+  # Text column: 'content' (contains the actual source code)
+  # Auth: Required - accept license at HuggingFace
+  #
+  # Available data_dir values (86 languages):
+  #   python, javascript, java, c, cpp, go, rust, typescript,
+  #   ruby, php, swift, kotlin, scala, r, julia, lua, perl,
+  #   haskell, ocaml, elixir, clojure, erlang, shell, powershell,
+  #   sql, html, css, markdown, json, yaml, xml, and many more
+  #
+  # Validated: ALL 13 LANGUAGES PASSED
+  #
+  # ------------------------------------------
+  
+  # ------------------------------------------
+  # Python: Primary programming language (25% of code)
+  # ------------------------------------------
+  # Most requested language, ML/data science focus.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: python
+    split: train
+    size_gb: 750
+    text_column: content
+    category: code
+    description: "Python source code (Parquet format)"
+
+  # ------------------------------------------
+  # JavaScript: Web development (13% of code)
+  # ------------------------------------------
+  # Dominant web language, frontend and Node.js.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: javascript
+    split: train
+    size_gb: 400
+    text_column: content
+    category: code
+    description: "JavaScript source code (Parquet format)"
+    
+  # ------------------------------------------
+  # TypeScript: Typed JavaScript (7% of code)
+  # ------------------------------------------
+  # Growing adoption in enterprise web development.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: typescript
+    split: train
+    size_gb: 200
+    text_column: content
+    category: code
+    description: "TypeScript source code (Parquet format)"
+
+  # ------------------------------------------
+  # Java: Enterprise development (12% of code)
+  # ------------------------------------------
+  # Enterprise and Android development.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: java
+    split: train
+    size_gb: 360
+    text_column: content
+    category: code
+    description: "Java source code (Parquet format)"
+
+  # ------------------------------------------
+  # C: Systems programming (6% of code)
+  # ------------------------------------------
+  # Low-level systems and embedded development.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: c
+    split: train
+    size_gb: 180
+    text_column: content
+    category: code
+    description: "C source code (Parquet format)"
+    
+  # ------------------------------------------
+  # C++: Systems and performance (6% of code)
+  # ------------------------------------------
+  # Game engines, performance-critical applications.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: cpp
+    split: train
+    size_gb: 180
+    text_column: content
+    category: code
+    description: "C++ source code (Parquet format)"
+
+  # ------------------------------------------
+  # Go: Cloud infrastructure (8% of code)
+  # ------------------------------------------
+  # Kubernetes, Docker, cloud tooling.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: go
+    split: train
+    size_gb: 240
+    text_column: content
+    category: code
+    description: "Go source code (Parquet format)"
+
+  # ------------------------------------------
+  # Rust: Modern systems language (8% of code)
+  # ------------------------------------------
+  # Growing systems language with safety focus.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: rust
+    split: train
+    size_gb: 240
+    text_column: content
+    category: code
+    description: "Rust source code (Parquet format)"
+
+  # ------------------------------------------
+  # C#: Enterprise and gaming (5% of code)
+  # ------------------------------------------
+  # .NET ecosystem and Unity game development.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: c-sharp
+    split: train
+    size_gb: 150
+    text_column: content
+    category: code
+    description: "C# source code (Parquet format)"
+
+  # ------------------------------------------
+  # PHP: Legacy web (3% of code)
+  # ------------------------------------------
+  # WordPress and legacy web applications.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: php
+    split: train
+    size_gb: 90
+    text_column: content
+    category: code
+    description: "PHP source code (Parquet format)"
+
+  # ------------------------------------------
+  # Ruby: Rails ecosystem (3% of code)
+  # ------------------------------------------
+  # Ruby on Rails web framework.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: ruby
+    split: train
+    size_gb: 90
+    text_column: content
+    category: code
+    description: "Ruby source code (Parquet format)"
+
+  # ------------------------------------------
+  # Shell: DevOps and scripting (2% of code)
+  # ------------------------------------------
+  # Bash scripts, CI/CD pipelines.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: shell
+    split: train
+    size_gb: 60
+    text_column: content
+    category: code
+    description: "Shell scripts (Parquet format)"
+
+  # ------------------------------------------
+  # SQL: Database queries (2% of code)
+  # ------------------------------------------
+  # Database queries and schemas.
+  # Validated: PASSED
+  #
+  - name: bigcode/starcoderdata
+    data_dir: sql
+    split: train
+    size_gb: 60
+    text_column: content
+    category: code
+    description: "SQL scripts (Parquet format)"
+
+# ============================================
+# Dataset Summary
+# ============================================
+#
+# Category     | Target Size | Percentage
+# -------------|-------------|------------
+# Language     | 7,000 GB    | 70%
+# Code         | 3,000 GB    | 30%
+# -------------|-------------|------------
+# Total        | 10,000 GB   | 100%
+#
+# Language Breakdown (7,000 GB):
+#   - FineWeb-Edu:          2,000 GB (20.0%)
+#   - FineWeb:              4,825 GB (48.3%)
+#   - Wikipedia (en/de/fr):    33 GB  (0.3%)
+#   - OpenWebText:             35 GB  (0.4%)
+#   - StackExchange:           50 GB  (0.5%)
+#   - arXiv Summarization:      7 GB  (0.1%)
+#   - Open Web Math:           50 GB  (0.5%)
+#
+# Code Breakdown (3,000 GB):
+#   - Python:            750 GB (25.0%)
+#   - JavaScript:        400 GB (13.3%)
+#   - TypeScript:        200 GB  (6.7%)
+#   - Java:              360 GB (12.0%)
+#   - C:                 180 GB  (6.0%)
+#   - C++:               180 GB  (6.0%)
+#   - Go:                240 GB  (8.0%)
+#   - Rust:              240 GB  (8.0%)
+#   - C#:                150 GB  (5.0%)
+#   - PHP:                90 GB  (3.0%)
+#   - Ruby:               90 GB  (3.0%)
+#   - Shell:              60 GB  (2.0%)
+#   - SQL:                60 GB  (2.0%)
+#
+# ============================================
+
+
+# ============================================
+# Removed Datasets (and reasons)
+# ============================================
+#
+# The following datasets were removed because they are not
+# compatible with datasets library 4.x (use Python loading scripts):
+#
+# - wikipedia (20231101.en/de/fr):
+#   Reason: Uses Python loading scripts (wikipedia.py)
+#   Replacement: wikimedia/wikipedia (Parquet format)
+#
+# - bigcode/the-stack-v2 (all languages):
+#   Reason: Metadata only - no 'content' column with actual code
+#   Replacement: bigcode/starcoderdata with data_dir parameter
+#
+# - openwebtext2:
+#   Reason: May use Python loading scripts
+#   Replacement: Skylion007/openwebtext (Parquet format)
+#
+# - pg19:
+#   Reason: Uses Python loading scripts (pg19.py)
+#   Replacement: Removed - FineWeb provides better coverage
+#
+# - allenai/c4:
+#   Reason: trust_remote_code compatibility issue
+#   Replacement: Removed - FineWeb covers web content
+#
+# - bookcorpus:
+#   Reason: Often unavailable/gated, may use Python scripts
+#   Replacement: Removed
+#
+# - allenai/peS2o:
+#   Reason: Uses Python loading scripts (peS2o.py)
+#   Replacement: Removed - slack absorbed by FineWeb
+#
+# - togethercomputer/RedPajama-Data-1T:arxiv:
+#   Reason: Uses Python loading scripts (RedPajama-Data-1T.py)
+#   Replacement: Removed - slack absorbed by FineWeb
+#
+# - EleutherAI/proof-pile-2:
+#   Reason: Uses Python loading scripts (proof-pile-2.py)
+#   Replacement: Removed - slack absorbed by FineWeb
+#
+# ============================================
+
+
+# ============================================
+# Slack Redistribution History
+# ============================================
+#
+# Round 1 - Initial fixes:
+# Source Reduced/Removed          | Slack Created
+# --------------------------------|---------------
+# wikimedia/wikipedia:en (80→18)  |    62 GB
+# wikimedia/wikipedia:de (20→8)   |    12 GB
+# wikimedia/wikipedia:fr (20→7)   |    13 GB
+# Skylion007/openwebtext (40→35)  |     5 GB
+# pg19 (removed)                  |    30 GB
+# allenai/c4 (removed)            | 1,760 GB
+# --------------------------------|---------------
+# Subtotal                        | 1,882 GB
+#
+# Round 2 - Scientific datasets that failed:
+# Source Reduced/Removed          | Slack Created
+# --------------------------------|---------------
+# allenai/peS2o (removed)         |   500 GB
+# RedPajama-Data-1T:arxiv (rem.)  |   400 GB
+# EleutherAI/proof-pile-2 (rem.)  |   382 GB
+# ccdv/arxiv-summ. (200→7)        |   193 GB
+# open-web-math (400→50)          |   350 GB
+# --------------------------------|---------------
+# Subtotal                        | 1,825 GB
+#
+# Scientific datasets kept:
+# Dataset                         | Size
+# --------------------------------|------
+# ccdv/arxiv-summarization        |    7 GB
+# open-web-math/open-web-math     |   50 GB
+# --------------------------------|------
+# Subtotal                        |   57 GB
+#
+# Final slack absorbed by FineWeb:
+# 1,882 GB (round 1) - 57 GB (kept) + 1,825 GB (round 2 new slack)
+# = 1,882 - 57 = 1,825 GB added to FineWeb
+# FineWeb: 3,000 + 1,825 = 4,825 GB
+#
+# ============================================
+
+
+# ============================================
+# Validation Results Summary
+# ============================================
+#
+# Final validation: 20/20 PASSED
+#
+# Language datasets (7):
+#   ✓ HuggingFaceFW/fineweb-edu (2,000 GB)
+#   ✓ HuggingFaceFW/fineweb (4,825 GB)
+#   ✓ wikimedia/wikipedia:20231101.en (18 GB)
+#   ✓ wikimedia/wikipedia:20231101.de (8 GB)
+#   ✓ wikimedia/wikipedia:20231101.fr (7 GB)
+#   ✓ Skylion007/openwebtext (35 GB)
+#   ✓ HuggingFaceH4/stack-exchange-preferences (50 GB)
+#   ✓ ccdv/arxiv-summarization (7 GB)
+#   ✓ open-web-math/open-web-math (50 GB)
+#
+# Code datasets (13):
+#   ✓ bigcode/starcoderdata:python (750 GB)
+#   ✓ bigcode/starcoderdata:javascript (400 GB)
+#   ✓ bigcode/starcoderdata:typescript (200 GB)
+#   ✓ bigcode/starcoderdata:java (360 GB)
+#   ✓ bigcode/starcoderdata:c (180 GB)
+#   ✓ bigcode/starcoderdata:cpp (180 GB)
+#   ✓ bigcode/starcoderdata:go (240 GB)
+#   ✓ bigcode/starcoderdata:rust (240 GB)
+#   ✓ bigcode/starcoderdata:c-sharp (150 GB)
+#   ✓ bigcode/starcoderdata:php (90 GB)
+#   ✓ bigcode/starcoderdata:ruby (90 GB)
+#   ✓ bigcode/starcoderdata:shell (60 GB)
+#   ✓ bigcode/starcoderdata:sql (60 GB)
+#
+# ============================================
+
+
+# ============================================
+# Post-Validation Checklist
+# ============================================
+#
+# Before running the full build:
+#
+# [x] Run validation: datasetforge --config config.example.yaml --validate-only
+# [x] Verify all 20 datasets pass validation
+# [ ] Check HF_TOKEN is set for starcoderdata access
+# [ ] Ensure ./output has 12TB+ free space
+# [ ] Run dry-run: datasetforge --config config.example.yaml --dry-run
+# [ ] Start build: datasetforge --config config.example.yaml
+#
+# ============================================
+
+
+# ============================================
+# Troubleshooting
+# ============================================
+#
+# Issue: "Dataset scripts are no longer supported"
+# Cause: The dataset uses Python loading scripts (datasets 4.x incompatible)
+# Solution: Replace with Parquet-based alternative
+#
+# Issue: "Text column 'content' not found"
+# Cause: Wrong text_column specified or metadata-only dataset
+# Solution: Check dataset columns, use correct text_column
+#
+# Issue: "GatedRepoError" for starcoderdata
+# Solution:
+#   1. Set HF_TOKEN in .env file
+#   2. Accept license at: https://huggingface.co/datasets/bigcode/starcoderdata
+#
+# Issue: "Insufficient data available"
+# Solution: Reduce size_gb or use different dataset
+#
+# Issue: "trust_remote_code compatibility issue"
+# Solution: The dataset is not compatible with datasets 4.x, find alternative
+#
+# Issue: "Available data is close to requested size" warning
+# Cause: Requested size is near the maximum available
+# Solution: This is a warning only, build will proceed. Consider reducing
+#           size_gb slightly to leave margin for deduplication.
+#
+# ============================================

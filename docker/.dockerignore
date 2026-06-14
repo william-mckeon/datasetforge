@@ -1,0 +1,255 @@
+# ============================================
+# DatasetForge Docker Ignore File
+# ============================================
+#
+# This file specifies files and directories that should be
+# excluded from the Docker build context.
+#
+# Excluding unnecessary files:
+# - Speeds up the build process
+# - Reduces image size
+# - Prevents sensitive data from being included
+# - Avoids cache invalidation from unrelated changes
+#
+# ============================================
+
+# ============================================
+# Git
+# ============================================
+.git
+.gitignore
+.gitattributes
+
+# ============================================
+# Environment and Secrets
+# ============================================
+# IMPORTANT: Never include secrets in Docker images
+.env
+.env.*
+*.env
+!.env.example
+
+# HuggingFace token files
+.huggingface/
+huggingface_token*
+
+# ============================================
+# Python
+# ============================================
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+.venv/
+.env/
+ENV/
+datasetforge-env/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+pytest_cache/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Ruff / linting
+.ruff_cache/
+
+# ============================================
+# IDE and Editors
+# ============================================
+# VS Code
+.vscode/
+*.code-workspace
+
+# PyCharm / JetBrains
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+
+# ============================================
+# OS Files
+# ============================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# Linux
+*~
+.directory
+
+# ============================================
+# DatasetForge Specific
+# ============================================
+# Output directories (never include built data)
+output/
+output-test/
+output/
+*.jsonl
+*.jsonl.gz
+
+# Cache directories
+cache/
+.cache/
+huggingface_cache/
+hf_cache/
+
+# State and checkpoint files
+.datasetforge_state.json
+*.checkpoint
+*.state
+
+# Log files
+*.log
+logs/
+
+# Manifest and checksums (generated during build)
+manifest.json
+checksums.sha256
+
+# ============================================
+# Documentation (optional - exclude if not needed in image)
+# ============================================
+# Uncomment to exclude docs from image
+# docs/
+# *.md
+# !README.md
+
+# ============================================
+# Test Files
+# ============================================
+tests/
+test/
+*_test.py
+test_*.py
+conftest.py
+
+# Test output
+test-output/
+test_output/
+
+# Test configurations
+config-test.yaml
+
+# ============================================
+# CI/CD
+# ============================================
+.github/
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+azure-pipelines.yml
+Jenkinsfile
+
+# ============================================
+# Docker (avoid recursive inclusion)
+# ============================================
+# Don't include Docker files in sub-builds
+# Note: Keep Dockerfile and docker-compose.yaml in context
+docker/.dockerignore
+
+# ============================================
+# Miscellaneous
+# ============================================
+# Archives
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.rar
+*.7z
+
+# Large binary files
+*.bin
+*.dat
+*.pkl
+*.pickle
+*.h5
+*.hdf5
+*.parquet
+
+# Backup files
+*.bak
+*.backup
+*.old
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+
+# Jupyter notebooks (optional)
+*.ipynb
+.ipynb_checkpoints/
+
+# ============================================
+# Keep these files (exceptions)
+# ============================================
+# Use ! to negate patterns and include specific files
+!requirements.txt
+!setup.py
+!setup.cfg
+!pyproject.toml
+!README.md
+!LICENSE

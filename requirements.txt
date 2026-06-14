@@ -1,0 +1,167 @@
+# ==================================================
+# DatasetForge Dependencies
+# ==================================================
+# Dataset Builder for Language Models
+# Version: 1.0.0
+#
+# Installation:
+#   pip install -r requirements.txt
+#
+# For development:
+#   pip install -r requirements.txt
+#   pip install -e .
+#
+# ==================================================
+
+# ============================================
+# Core Dependencies
+# ============================================
+
+# HuggingFace ecosystem
+datasets>=2.16.0                 # Dataset loading and streaming
+huggingface-hub>=0.20.0          # HuggingFace API access
+tokenizers>=0.15.0               # Tokenization (for size estimation)
+
+# Data processing
+pyarrow>=14.0.0                  # Arrow format support
+pandas>=2.0.0                    # Data manipulation
+numpy>=1.24.0                    # Numerical operations
+
+# Configuration
+pyyaml>=6.0.0                    # YAML configuration parsing
+jsonschema>=4.20.0               # Config schema validation
+
+# Environment management
+python-dotenv>=1.0.0             # Environment variable loading from .env files
+                                 # Enables automatic loading of HF_TOKEN and other
+                                 # settings from .env file for both local and Docker
+
+# CLI and UX
+click>=8.1.0                     # Command line interface
+rich>=13.0.0                     # Beautiful terminal output
+tqdm>=4.66.0                     # Progress bars
+
+# File handling
+zstandard>=0.22.0                # Zstd compression support
+orjson>=3.9.0                    # Fast JSON serialization
+
+# Networking
+requests>=2.31.0                 # HTTP requests
+aiohttp>=3.9.0                   # Async HTTP for parallel downloads
+tenacity>=8.2.0                  # Retry logic
+
+# ============================================
+# Utilities
+# ============================================
+
+# Logging
+structlog>=23.2.0                # Structured logging
+
+# Checksums
+xxhash>=3.4.0                    # Fast hashing for deduplication
+
+# ============================================
+# Development Dependencies (optional)
+# ============================================
+# Install these for development and testing:
+#   pip install -r requirements.txt
+#
+# Or install specific groups:
+#   pip install pytest pytest-cov pytest-asyncio  # Testing only
+#   pip install mypy types-PyYAML types-requests  # Type checking only
+#   pip install ruff black                        # Linting only
+
+# Testing
+pytest>=7.4.0                    # Test framework
+pytest-cov>=4.1.0                # Coverage reporting
+pytest-asyncio>=0.23.0           # Async test support
+
+# Type checking
+mypy>=1.7.0                      # Static type checking
+types-PyYAML>=6.0.0              # Type stubs for PyYAML
+types-requests>=2.31.0           # Type stubs for requests
+types-tqdm>=4.66.0               # Type stubs for tqdm
+
+# Linting
+ruff>=0.1.0                      # Fast Python linter
+black>=23.12.0                   # Code formatting
+
+# ============================================
+# Version Pinning Notes
+# ============================================
+# 
+# datasets>=2.16.0
+#   - Required for streaming improvements
+#   - Better memory management for large datasets
+#   - Fixes for Arrow IPC format
+#
+# huggingface-hub>=0.20.0
+#   - Required for improved authentication
+#   - Better error messages for gated repos
+#   - Token handling improvements
+#
+# pyarrow>=14.0.0
+#   - Required for Arrow IPC streaming
+#   - Parquet write optimizations
+#   - Better memory efficiency
+#
+# python-dotenv>=1.0.0
+#   - Stable API for .env file loading
+#   - Support for override parameter
+#   - Works seamlessly with docker-compose
+#
+# rich>=13.0.0
+#   - Required for progress bar styling
+#   - Live display updates
+#   - Better table rendering
+#
+# orjson>=3.9.0
+#   - 10x faster than standard json
+#   - Critical for JSONL writing performance
+#   - Native datetime handling
+#
+# xxhash>=3.4.0
+#   - Fastest non-cryptographic hash
+#   - Required for efficient deduplication
+#   - Low memory overhead
+#
+# ============================================
+# Platform-Specific Notes
+# ============================================
+#
+# Windows:
+#   - Some packages may require Visual C++ Build Tools
+#   - Install from: https://visualstudio.microsoft.com/visual-cpp-build-tools/
+#
+# macOS:
+#   - Xcode Command Line Tools required for some packages
+#   - Install with: xcode-select --install
+#
+# Linux:
+#   - May need python3-dev package
+#   - Ubuntu/Debian: sudo apt install python3-dev
+#   - RHEL/CentOS: sudo yum install python3-devel
+#
+# Docker:
+#   - Base image python:3.11-slim recommended
+#   - See docker/Dockerfile for complete setup
+#
+# ============================================
+# Troubleshooting
+# ============================================
+#
+# If installation fails with memory errors:
+#   pip install --no-cache-dir -r requirements.txt
+#
+# If compilation fails:
+#   pip install --prefer-binary -r requirements.txt
+#
+# For Apple Silicon (M1/M2):
+#   pip install --no-binary :all: pyarrow
+#
+# Docker volume/state issues:
+#   - docker-compose down -v  (removes volumes)
+#   - docker-compose build --no-cache
+#   - docker system prune -f
+#
+# ============================================
